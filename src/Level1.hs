@@ -25,7 +25,7 @@ readerExample :: (Int, Int)
 readerExample = runReader (Reader (+ 1) >>= \x -> Reader (\env -> (x, env))) 4
 
 predictedReader :: (Int, Int)
-predictedReader = todo "predictedReader"
+predictedReader = (5, 4)
 
 -- б) Как получается итоговый журнал? Предскажите значение writerExample
 -- и запишите число и строку в predictedWriter.
@@ -34,7 +34,7 @@ writerExample :: (Int, String)
 writerExample = runWriter (Writer (3, "a") >>= \x -> Writer (x + 1, show x))
 
 predictedWriter :: (Int, String)
-predictedWriter = todo "predictedWriter"
+predictedWriter = (4, "a3")
 
 -- в) После runState можно написать программу на встроенном языке
 -- с одной изменяемой ячейкой памяти.
@@ -51,7 +51,7 @@ stateExample = runState do
 -- Напишите её в stateByHand без использования Control.SimpleMonad.
 
 stateByHand :: Int -> (Int, Int)
-stateByHand = todo "stateByHand"
+stateByHand x = (x, 2 * x + 2)
 
 
 -- 1.2. Свободные переменные через Reader.
@@ -70,9 +70,10 @@ freeVarsReader lam = runReader (go lam) Set.empty
   where
     go :: Ord b => Lam b -> Reader (Set b) (Set b)
     go = \case
-      Var _ -> todo "freeVarsReader.Var"
+      Var v -> asks $ \bound ->
+        if Set.member v bound then Set.empty else Set.singleton v
       App l r -> (<>) <$> go l <*> go r
-      Lam _ _ -> todo "freeVarsReader.Lam"
+      Lam v body -> local (Set.insert v) (go body)
 
 
 -- 1.3. Свободные переменные через Writer.
@@ -83,7 +84,13 @@ freeVarsReader lam = runReader (go lam) Set.empty
 -- Решите задачу без функции writer.
 
 freeVarsWriter :: Ord a => Lam a -> Set a
-freeVarsWriter = todo "freeVarsWriter"
+freeVarsWriter = execWriter . go
+  where
+    go :: Ord b => Lam b -> Writer (Set b) ()
+    go = \case
+      Var v -> tell (Set.singleton v)
+      App l r -> go l >> go r
+      Lam v body -> censor (Set.delete v) (go body)
 
 
 -- 1.4. Утилита cat.
@@ -101,5 +108,18 @@ freeVarsWriter = todo "freeVarsWriter"
 catOptions :: [String] -> (Maybe FilePath, Bool)
 catOptions args = (listToMaybe (delete "-n" args), "-n" `elem` args)
 
+numberLines :: String -> String
+numberLines input = concatMap format (zip [1 ..] (lines input))
+  where
+    format (n, line) = "\t" ++ show n ++ "\t" ++ line ++ "\n"
+
 mainCat :: IO ()
-mainCat = todo "mainCat"
+mainCat = do
+  args <- getArgs
+  let (maybePath, numbered) = catOptions args
+  content <- case maybePath of
+    Nothing -> getContents
+    Just path -> readFile path
+  if numbered
+    then putStr (numberLines content)
+    else putStr content
